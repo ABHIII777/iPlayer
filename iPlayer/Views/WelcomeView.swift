@@ -9,6 +9,9 @@ enum ScanOption: String, CaseIterable {
 struct WelcomeView: View {
     @Environment(ThemeManager.self) private var theme
     @State private var selectedOption: ScanOption?
+    @State private var appeared = false
+    @State private var iconPulse = false
+    @State private var hoveredOption: ScanOption?
     var onDismiss: (() -> Void)?
 
     var body: some View {
@@ -16,69 +19,108 @@ struct WelcomeView: View {
             Spacer()
 
             VStack(spacing: 28) {
-                VStack(spacing: 8) {
-                    Image(systemName: "music.note.list")
-                        .font(.system(size: 48))
-                        .foregroundStyle(theme.colors.accent)
-
-                    Text("Welcome to iPlayer")
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
-                        .foregroundStyle(theme.colors.textPrimary)
-
-                    Text("How would you like to build your library?")
-                        .font(.body)
-                        .foregroundStyle(theme.colors.textSecondary)
-                }
-
-                VStack(spacing: 12) {
-                    ForEach(ScanOption.allCases, id: \.self) { option in
-                        optionCard(option)
-                    }
-                }
-                .padding(.horizontal, 32)
-
-                Button("Continue") {
-                    onDismiss?()
-                }
-                .buttonStyle(NeumorphicButtonStyle(cornerRadius: 14))
-                .font(.body)
-                .fontWeight(.semibold)
-                .foregroundStyle(theme.colors.textPrimary)
-                .padding(.horizontal, 32)
-                .opacity(selectedOption != nil ? 1 : 0.4)
-                .disabled(selectedOption == nil)
+                headerSection
+                optionsSection
+                continueButton
             }
             .padding(40)
             .neumorphicRaised(cornerRadius: 24)
+            .opacity(appeared ? 1 : 0)
+            .offset(y: appeared ? 0 : 30)
+            .animation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1), value: appeared)
 
             Spacer()
         }
         .padding(60)
+        .onAppear { appeared = true }
+    }
+
+    private var headerSection: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "music.note.list")
+                .font(.system(size: 52))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [theme.colors.accent, theme.colors.accent.opacity(0.6)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .symbolEffect(.bounce, options: .repeat(.periodic(3)), value: iconPulse)
+                .scaleEffect(iconPulse ? 1.05 : 0.95)
+                .onAppear { iconPulse = true }
+
+            Text("Welcome to iPlayer")
+                .font(.system(size: 32, weight: .bold, design: .rounded))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [theme.colors.textPrimary, theme.colors.accent],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+
+            Text("How would you like to build your library?")
+                .font(.body)
+                .foregroundStyle(theme.colors.textSecondary)
+        }
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 20)
+        .animation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.2), value: appeared)
+    }
+
+    private var optionsSection: some View {
+        VStack(spacing: 12) {
+            ForEach(Array(ScanOption.allCases.enumerated()), id: \.element) { index, option in
+                optionCard(option)
+                    .opacity(appeared ? 1 : 0)
+                    .offset(x: appeared ? 0 : -30)
+                    .animation(.spring(response: 0.5, dampingFraction: 0.75).delay(0.3 + Double(index) * 0.1), value: appeared)
+            }
+        }
+        .padding(.horizontal, 32)
+    }
+
+    private var continueButton: some View {
+        Button {
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+                onDismiss?()
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text("Continue")
+                    .fontWeight(.semibold)
+                Image(systemName: "arrow.right")
+                    .fontWeight(.semibold)
+                    .opacity(selectedOption != nil ? 1 : 0.3)
+            }
+            .font(.body)
+            .foregroundStyle(selectedOption != nil ? theme.colors.textPrimary : theme.colors.textSecondary)
+            .padding(.horizontal, 40)
+            .padding(.vertical, 12)
+        }
+        .buttonStyle(NeumorphicButtonStyle(cornerRadius: 14))
+        .padding(.horizontal, 32)
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 15)
+        .animation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.6), value: appeared)
+        .scaleEffect(selectedOption != nil ? 1 : 0.95)
+        .animation(.spring(response: 0.3), value: selectedOption)
     }
 
     private func optionCard(_ option: ScanOption) -> some View {
         let isSelected = selectedOption == option
-        let subtitle = subtitle(for: option)
+        let isHovered = hoveredOption == option
 
         return HStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .stroke(isSelected ? theme.colors.accent : theme.colors.textSecondary, lineWidth: 2)
-                    .frame(width: 22, height: 22)
-                if isSelected {
-                    Circle()
-                        .fill(theme.colors.accent)
-                        .frame(width: 12, height: 12)
-                }
-            }
+            radioCircle(isSelected: isSelected)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(option.rawValue)
                     .font(.body)
                     .fontWeight(.medium)
                     .foregroundStyle(theme.colors.textPrimary)
-                if let subtitle {
+                if let subtitle = subtitle(for: option) {
                     Text(subtitle)
                         .font(.caption)
                         .foregroundStyle(theme.colors.textSecondary)
@@ -97,19 +139,45 @@ struct WelcomeView: View {
         .padding(.vertical, 14)
         .background(
             RoundedRectangle(cornerRadius: 14)
-                .fill(isSelected ? theme.colors.accent.opacity(0.08) : theme.colors.surface)
+                .fill(isSelected ? theme.colors.accent.opacity(0.1) : theme.colors.surface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14)
-                .stroke(isSelected ? theme.colors.accent.opacity(0.3) : .clear, lineWidth: 1)
+                .stroke(isSelected ? theme.colors.accent.opacity(0.4) : .clear, lineWidth: 1.5)
         )
         .neumorphicRaised(cornerRadius: 14)
+        .scaleEffect(isHovered && !isSelected ? 1.02 : 1)
         .contentShape(.rect)
         .onTapGesture {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                selectedOption = option
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                if selectedOption == option {
+                    selectedOption = nil
+                } else {
+                    selectedOption = option
+                }
             }
         }
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.2)) {
+                hoveredOption = hovering ? option : nil
+            }
+        }
+    }
+
+    private func radioCircle(isSelected: Bool) -> some View {
+        ZStack {
+            Circle()
+                .stroke(isSelected ? theme.colors.accent : theme.colors.textSecondary, lineWidth: 2)
+                .frame(width: 22, height: 22)
+
+            if isSelected {
+                Circle()
+                    .fill(theme.colors.accent)
+                    .frame(width: 12, height: 12)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isSelected)
     }
 
     private func subtitle(for option: ScanOption) -> String? {
